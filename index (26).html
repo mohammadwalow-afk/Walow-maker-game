@@ -1,0 +1,2018 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Walow Maker Game</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1d23; font-family: system-ui, sans-serif; }
+  [hidden] { display: none !important; }
+  #view { display: block; width: 100%; height: 100%; touch-action: none; }
+
+  #ui {
+    position: fixed; top: 6px; left: 6px; right: 6px;
+    display: flex; flex-direction: column; gap: 5px; pointer-events: none;
+  }
+  #brand { text-align: center; color: #6b7488; font-size: 11px; letter-spacing: 2px; }
+  .row {
+    display: flex; gap: 6px; padding: 5px; border-radius: 10px; align-items: center;
+    background: rgba(20, 22, 28, .88); backdrop-filter: blur(6px);
+    overflow-x: auto; scrollbar-width: none; pointer-events: auto;
+  }
+  .row::-webkit-scrollbar { display: none; }
+  button, select, input {
+    flex: 0 0 auto; border: 0; border-radius: 8px; padding: 8px 11px; font-size: 13px;
+    background: #2b303b; color: #e6e9ef; white-space: nowrap;
+  }
+  input[type=number] { width: 64px; }
+  label { color: #aab2c0; font-size: 12px; display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+  button.active { background: #3b82f6; color: #fff; }
+  button:disabled { opacity: .35; }
+
+  #hint {
+    position: fixed; bottom: 10px; left: 10px; right: 10px; text-align: center;
+    color: #aab2c0; font-size: 13px; pointer-events: none;
+  }
+
+  /* نافذة المعاينة (Viewfinder) */
+  #vf {
+    position: fixed; left: 8px; bottom: 38px; width: min(52vw, 340px);
+    border-radius: 10px; overflow: hidden; background: transparent;
+    border: 1px solid #3b4252;
+  }
+  #vf.big { width: calc(100vw - 16px); }
+  #vf-bar { display: flex; gap: 6px; padding: 4px; align-items: center; background: rgba(20, 22, 28, .92); }
+  #vf-bar select { flex: 1; min-width: 0; padding: 5px 8px; }
+  #vf-bar button { padding: 5px 9px; }
+  /* قائمة اللقطات و Storyboard */
+  #shots { position: fixed; inset: 0; z-index: 10; background: #111216; display: flex; flex-direction: column; }
+  #shots-head { display: flex; gap: 6px; padding: 8px; overflow-x: auto; background: #181a20; }
+  #shots-body { flex: 1; overflow-y: auto; padding: 10px; }
+  .shots-empty { color: #8b93a3; text-align: center; margin-top: 40px; font-size: 14px; }
+  .shot-card { background: #1b1e26; border-radius: 10px; padding: 8px; margin-bottom: 8px; }
+  .shot-head, .shot-meta { display: flex; gap: 6px; align-items: center; }
+  .shot-meta { margin-top: 6px; }
+  .shot-head input { flex: 1; min-width: 0; }
+  .shot-meta input { flex: 1; min-width: 0; }
+  .shot-num {
+    flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; background: #3b82f6; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;
+  }
+  .board-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .board-card { background: #1b1e26; border-radius: 10px; padding: 8px; }
+  .board-card canvas { width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; display: block; cursor: pointer; background: #000; }
+  .board-cap { color: #e6e9ef; font-size: 13px; margin-top: 6px; }
+  .board-notes { color: #aab2c0; font-size: 12px; margin-top: 3px; }
+
+  /* Animatic */
+  #anim { position: fixed; inset: 0; z-index: 11; background: #111216; display: flex; flex-direction: column; color: #e6e9ef; }
+  #anim-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #181a20; }
+  #anim-stage { width: 100%; aspect-ratio: 16 / 9; background: #000; display: flex; align-items: center; justify-content: center; color: #8b93a3; font-size: 13px; text-align: center; }
+  #anim-stage canvas { width: 100%; height: 100%; display: block; }
+  #anim-shot { padding: 8px 12px; font-size: 14px; min-height: 18px; }
+  .anim-bar { display: flex; gap: 8px; align-items: center; padding: 6px 12px; }
+  .anim-bar input[type=range] { flex: 1; min-width: 0; padding: 0; background: none; }
+  #anim-time, #anim-msg { font-size: 12px; color: #aab2c0; }
+
+  #vf-frame {
+    position: relative; aspect-ratio: 16 / 9; background: transparent;
+    display: flex; align-items: center; justify-content: center;
+    color: #8b93a3; font-size: 12px; text-align: center;
+  }
+  #vf-frame.empty { background: #0a0b0e; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <div id="ui" dir="ltr">
+    <div id="brand">WALOW MAKER GAME</div>
+
+    <div class="row" id="tools">
+      <button data-tool="select">Select</button>
+      <button data-tool="wall">Wall</button>
+      <button data-tool="road">Road</button>
+      <button data-tool="sidewalk">Sidewalk</button>
+      <button data-tool="floor">Floor</button>
+      <button data-tool="measure">Measure</button>
+      <button data-tool="prop">Props</button>
+      <button data-tool="camera">Camera</button>
+    </div>
+
+    <div class="row" id="props" hidden></div>
+
+    <div class="row" id="camrow" hidden>
+      <label>Lens
+        <select id="lens">
+          <option>14</option><option>18</option><option>24</option><option>28</option>
+          <option>35</option><option>50</option><option>85</option><option>135</option>
+        </select> mm
+      </label>
+      <label>Height <input id="camh" type="number" step="0.1" min="0.1" max="50" inputmode="decimal"> m</label>
+      <label>Aim <input id="aimh" type="number" step="0.1" min="0" max="50" inputmode="decimal"> m</label>
+    </div>
+
+    <div class="row" id="actions">
+      <button id="undo">Undo</button>
+      <button id="redo">Redo</button>
+      <button id="done">Done</button>
+      <button id="file-toggle">File</button>
+      <button id="plan">Plan</button>
+      <button id="vf-toggle" class="active">Viewfinder</button>
+      <button id="shots-btn">Shots</button>
+      <button id="anim-btn">Animatic</button>
+      <button id="del">Delete</button>
+      <button id="move">Move</button>
+      <button id="rot">Rotate</button>
+      <button id="rename">Rename</button>
+    </div>
+
+    <div class="row" id="filerow" hidden>
+      <button id="save">Save</button>
+      <button id="open">Open</button>
+      <button id="import">Import GLB/FBX</button>
+      <button id="exp-glb">Export GLB</button>
+      <button id="exp-json">Export JSON</button>
+      <button id="clear">Clear</button>
+    </div>
+  </div>
+
+  <div id="vf" dir="ltr">
+    <div id="vf-bar">
+      <select id="cam-select"></select>
+      <button id="vf-size">Size</button>
+    </div>
+    <div id="vf-frame" class="empty"><span id="vf-empty">Add a camera to see its frame</span></div>
+  </div>
+
+  <div id="shots" hidden dir="ltr">
+    <div id="shots-head">
+      <button id="tab-list" class="active">Shot List</button>
+      <button id="tab-board">Storyboard</button>
+      <button id="board-export" hidden>Export PNG</button>
+      <button id="shots-close">Close</button>
+    </div>
+    <div id="shots-body"></div>
+  </div>
+
+  <div id="anim" hidden dir="ltr">
+    <div id="anim-head"><b>Animatic</b><button id="anim-close">Close</button></div>
+    <div id="anim-stage"></div>
+    <div id="anim-shot"></div>
+    <div class="anim-bar">
+      <button id="anim-play">Play</button>
+      <input id="anim-seek" type="range" min="0" max="1000" value="0">
+      <span id="anim-time"></span>
+    </div>
+    <div class="anim-bar">
+      <button id="anim-rec">Record WebM</button>
+      <span id="anim-msg"></span>
+    </div>
+  </div>
+
+  <div id="hint"></div>
+  <input type="file" id="file" accept=".glb,.fbx" multiple hidden>
+  <input type="file" id="openfile" accept=".json,application/json" hidden>
+
+  <script type="module">
+// src/main.js
+import * as THREE7 from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// src/state.js
+var KEY = "level_planner_scene";
+var empty = () => ({ walls: [], roads: [], floors: [], props: [], cameras: [] });
+var lensToFov = (mm) => +(2 * Math.atan(10.125 / mm) * 180 / Math.PI).toFixed(2);
+function anchorOf(kind, it) {
+  switch (kind) {
+    case "walls":
+    case "floors":
+      return [(it.a[0] + it.b[0]) / 2, (it.a[1] + it.b[1]) / 2];
+    case "roads": {
+      const m = it.pts[Math.floor(it.pts.length / 2)];
+      return [m[0], m[1]];
+    }
+    default:
+      return [it.pos[0], it.pos[2]];
+  }
+}
+var State = class {
+  constructor() {
+    this.data = empty();
+    this.history = [];
+    this.future = [];
+    this.listeners = [];
+    this.load();
+  }
+  onChange(fn) {
+    this.listeners.push(fn);
+  }
+  emit() {
+    this.save();
+    this.listeners.forEach((fn) => fn(this.data));
+  }
+  snapshot() {
+    this.future.length = 0;
+    this.history.push(JSON.stringify(this.data));
+    if (this.history.length > 50) this.history.shift();
+  }
+  add(kind, item) {
+    this.snapshot();
+    this.data[kind].push(item);
+    this.emit();
+    return this.data[kind].length - 1;
+  }
+  remove(kind, i) {
+    if (!this.data[kind][i]) return;
+    this.snapshot();
+    this.data[kind].splice(i, 1);
+    this.emit();
+  }
+  // تعديل حقول عنصر (مثل عدسة الكاميرا وارتفاعها)
+  update(kind, i, patch) {
+    const it = this.data[kind][i];
+    if (!it) return;
+    this.snapshot();
+    Object.assign(it, patch);
+    this.emit();
+  }
+  // تبديل ترتيب كاميرا مع جارتها (dir = -1 للأعلى، +1 للأسفل)
+  moveCamera(i, dir) {
+    const a = this.data.cameras, j = i + dir;
+    if (!a[i] || !a[j]) return false;
+    this.snapshot();
+    [a[i], a[j]] = [a[j], a[i]];
+    this.emit();
+    return true;
+  }
+  move(kind, i, dx, dz) {
+    const it = this.data[kind][i];
+    if (!it) return;
+    this.snapshot();
+    const sh = (p) => [p[0] + dx, p[1] + dz];
+    switch (kind) {
+      case "walls":
+      case "floors":
+        it.a = sh(it.a);
+        it.b = sh(it.b);
+        break;
+      case "roads":
+        it.pts = it.pts.map(sh);
+        break;
+      case "props":
+        it.pos[0] += dx;
+        it.pos[2] += dz;
+        break;
+      case "cameras":
+        it.pos[0] += dx;
+        it.pos[2] += dz;
+        it.target[0] += dx;
+        it.target[2] += dz;
+        break;
+    }
+    this.emit();
+  }
+  // تدوير مجسم، أو تدوير اتجاه نظر الكاميرا حول موضعها
+  rotate(kind, i, delta) {
+    const it = this.data[kind][i];
+    if (!it) return;
+    if (kind === "props") {
+      this.snapshot();
+      it.rot = +((it.rot + delta) % (Math.PI * 2)).toFixed(4);
+    } else if (kind === "cameras") {
+      this.snapshot();
+      const dx = it.target[0] - it.pos[0], dz = it.target[2] - it.pos[2];
+      const c = Math.cos(delta), s = Math.sin(delta);
+      it.target[0] = it.pos[0] + dx * c + dz * s;
+      it.target[2] = it.pos[2] - dx * s + dz * c;
+    } else return;
+    this.emit();
+  }
+  undo() {
+    const last = this.history.pop();
+    if (!last) return;
+    this.future.push(JSON.stringify(this.data));
+    this.data = JSON.parse(last);
+    this.emit();
+  }
+  redo() {
+    const next = this.future.pop();
+    if (!next) return;
+    this.history.push(JSON.stringify(this.data));
+    this.data = JSON.parse(next);
+    this.emit();
+  }
+  // يفتح مشهداً محفوظاً من ملف (Save)
+  replace(obj) {
+    if (!obj || obj.format !== "walow-scene") throw new Error("هذا ليس ملف مشهد من Walow Maker Game");
+    const d = empty();
+    for (const k of Object.keys(d)) if (Array.isArray(obj[k])) d[k] = obj[k];
+    this.snapshot();
+    this.data = d;
+    this.emit();
+  }
+  clear() {
+    this.snapshot();
+    this.data = empty();
+    this.emit();
+  }
+  save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.data));
+    } catch (e) {
+    }
+  }
+  load() {
+    try {
+      const s = localStorage.getItem(KEY);
+      if (s) this.data = { ...empty(), ...JSON.parse(s) };
+    } catch (e) {
+    }
+  }
+};
+
+// src/view.js
+import * as THREE2 from "three";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+
+// src/props.js
+import * as THREE from "three";
+var mat = (c) => new THREE.MeshStandardMaterial({ color: c, flatShading: true });
+var PROP_DEFS = {
+  tree: {
+    label: "Tree",
+    parts: [
+      { geo: new THREE.CylinderGeometry(0.12, 0.18, 1.2, 6).translate(0, 0.6, 0), mat: mat(7031339) },
+      { geo: new THREE.IcosahedronGeometry(0.9, 0).translate(0, 1.9, 0), mat: mat(4165954) }
+    ]
+  },
+  pine: {
+    label: "Pine",
+    parts: [
+      { geo: new THREE.CylinderGeometry(0.1, 0.15, 1, 6).translate(0, 0.5, 0), mat: mat(5913892) },
+      { geo: new THREE.ConeGeometry(0.8, 2.4, 7).translate(0, 2.2, 0), mat: mat(2976335) }
+    ]
+  },
+  rock: {
+    label: "Rock",
+    parts: [
+      { geo: new THREE.DodecahedronGeometry(0.6, 0).scale(1, 0.7, 1).translate(0, 0.35, 0), mat: mat(9278622) }
+    ]
+  }
+};
+
+// src/view.js
+var HELPER_LAYER = 1;
+function markHelper(obj) {
+  obj.traverse((o) => o.layers.set(HELPER_LAYER));
+  return obj;
+}
+var CAP = 2e3;
+var WALL_T = 0.2;
+var AXIS_Y = new THREE2.Vector3(0, 1, 0);
+function clearGroup(g, dispose = true) {
+  for (const c of [...g.children]) {
+    if (dispose) c.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+    });
+    g.remove(c);
+  }
+}
+function buildStrip(pts, w, y) {
+  const n = pts.length;
+  const pos = new Float32Array(n * 2 * 3);
+  const idx = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[Math.max(i - 1, 0)], next = pts[Math.min(i + 1, n - 1)];
+    let dx = next[0] - prev[0], dz = next[1] - prev[1];
+    const len = Math.hypot(dx, dz) || 1;
+    dx /= len;
+    dz /= len;
+    const nx = -dz, nz = dx, hw = w / 2;
+    pos.set([
+      pts[i][0] + nx * hw,
+      y,
+      pts[i][1] + nz * hw,
+      // الحافة اليسرى
+      pts[i][0] - nx * hw,
+      y,
+      pts[i][1] - nz * hw
+      // الحافة اليمنى
+    ], i * 6);
+    if (i < n - 1) {
+      const a = i * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+  const geo = new THREE2.BufferGeometry();
+  geo.setAttribute("position", new THREE2.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+var PLACEHOLDER_GEO = new THREE2.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+var PLACEHOLDER_MAT = new THREE2.MeshStandardMaterial({ color: 16096779 });
+var SceneView = class {
+  constructor(scene2, library2, request2) {
+    this.library = library2;
+    this.request = request2 || (() => {
+    });
+    this.root = new THREE2.Group();
+    scene2.add(this.root);
+    this.walls = new THREE2.Group();
+    this.roads = new THREE2.Group();
+    this.floors = new THREE2.Group();
+    this.models = new THREE2.Group();
+    this.cameras = new THREE2.Group();
+    this.propsInst = new THREE2.Group();
+    this.root.add(this.walls, this.roads, this.floors, this.models, this.cameras, this.propsInst);
+    const ground = new THREE2.Mesh(
+      new THREE2.PlaneGeometry(400, 400).rotateX(-Math.PI / 2),
+      new THREE2.MeshStandardMaterial({ color: 2830395 })
+    );
+    ground.position.y = -0.01;
+    this.root.add(ground);
+    this.mats = {
+      wall: new THREE2.MeshStandardMaterial({ color: 13225688 }),
+      road: new THREE2.MeshStandardMaterial({ color: 3093048, side: THREE2.DoubleSide }),
+      sidewalk: new THREE2.MeshStandardMaterial({ color: 10133672, side: THREE2.DoubleSide }),
+      floor: new THREE2.MeshStandardMaterial({ color: 7041664 }),
+      camLine: new THREE2.LineBasicMaterial({ color: 2282478 }),
+      camBody: new THREE2.MeshStandardMaterial({ color: 2282478 })
+    };
+    this._m = new THREE2.Matrix4();
+    this._q = new THREE2.Quaternion();
+    this._p = new THREE2.Vector3();
+    this._s = new THREE2.Vector3();
+    this.instances = {};
+    for (const [type, def] of Object.entries(PROP_DEFS)) {
+      const meshes = def.parts.map((p) => {
+        const m = new THREE2.InstancedMesh(p.geo, p.mat, CAP);
+        m.count = 0;
+        m.frustumCulled = false;
+        m.userData.instType = type;
+        this.propsInst.add(m);
+        return m;
+      });
+      this.instances[type] = { meshes, map: [] };
+    }
+    this.ring = new THREE2.Mesh(
+      new THREE2.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2),
+      new THREE2.MeshBasicMaterial({ color: 16436245, side: THREE2.DoubleSide, depthTest: false })
+    );
+    this.ring.renderOrder = 999;
+    this.ring.visible = false;
+    markHelper(this.ring);
+    scene2.add(this.ring);
+  }
+  rebuild(data) {
+    clearGroup(this.walls);
+    clearGroup(this.roads);
+    clearGroup(this.floors);
+    clearGroup(this.cameras);
+    clearGroup(this.models, false);
+    data.walls.forEach((w, i) => {
+      const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1];
+      const len = Math.hypot(dx, dz);
+      const m = new THREE2.Mesh(new THREE2.BoxGeometry(len, w.h, WALL_T), this.mats.wall);
+      m.position.set((w.a[0] + w.b[0]) / 2, w.h / 2, (w.a[1] + w.b[1]) / 2);
+      m.rotation.y = -Math.atan2(dz, dx);
+      m.name = `wall_${i}`;
+      m.userData = { kind: "walls", index: i };
+      this.walls.add(m);
+    });
+    data.roads.forEach((r, i) => {
+      if (r.pts.length < 2) return;
+      const isRoad = r.type === "road";
+      const m = new THREE2.Mesh(buildStrip(r.pts, r.w, isRoad ? 0.02 : 0.06), this.mats[isRoad ? "road" : "sidewalk"]);
+      m.name = `${isRoad ? "road" : "sidewalk"}_${i}`;
+      m.userData = { kind: "roads", index: i };
+      this.roads.add(m);
+    });
+    data.floors.forEach((f, i) => {
+      const w = Math.abs(f.b[0] - f.a[0]), d = Math.abs(f.b[1] - f.a[1]);
+      const m = new THREE2.Mesh(new THREE2.BoxGeometry(w, 0.1, d), this.mats.floor);
+      m.position.set((f.a[0] + f.b[0]) / 2, 0.05, (f.a[1] + f.b[1]) / 2);
+      m.name = `floor_${i}`;
+      m.userData = { kind: "floors", index: i };
+      this.floors.add(m);
+    });
+    data.cameras.forEach((c, i) => this.cameras.add(this.buildCameraMark(c, i)));
+    for (const inst of Object.values(this.instances)) inst.map.length = 0;
+    data.props.forEach((p, i) => {
+      const inst = this.instances[p.type];
+      if (inst) {
+        if (inst.map.length >= CAP) return;
+        const k = inst.map.length;
+        inst.map.push(i);
+        this._p.set(p.pos[0], p.pos[1], p.pos[2]);
+        this._q.setFromAxisAngle(AXIS_Y, p.rot);
+        this._s.setScalar(p.scale);
+        this._m.compose(this._p, this._q, this._s);
+        for (const mesh of inst.meshes) mesh.setMatrixAt(k, this._m);
+      } else if (p.type.startsWith("model:")) {
+        this.models.add(this.buildModel(p, i));
+      }
+    });
+    for (const inst of Object.values(this.instances)) {
+      for (const mesh of inst.meshes) {
+        mesh.count = inst.map.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.boundingSphere = null;
+        mesh.boundingBox = null;
+      }
+    }
+    this.request();
+  }
+  buildModel(p, i) {
+    const src = this.library.get(p.type.slice(6));
+    const g = new THREE2.Group();
+    g.add(src ? SkeletonUtils.clone(src) : new THREE2.Mesh(PLACEHOLDER_GEO, PLACEHOLDER_MAT));
+    g.position.set(p.pos[0], p.pos[1], p.pos[2]);
+    g.rotation.y = p.rot;
+    g.scale.setScalar(p.scale);
+    g.name = `${p.type.slice(6)}_${i}`;
+    g.userData = { kind: "props", index: i };
+    return g;
+  }
+  buildCameraMark(c, i) {
+    const g = new THREE2.Group();
+    g.position.set(c.pos[0], c.pos[1], c.pos[2]);
+    g.lookAt(new THREE2.Vector3(c.target[0], c.target[1], c.target[2]));
+    const d = 2.5;
+    const h = Math.tan(THREE2.MathUtils.degToRad(c.fov) / 2) * d, w = h * 16 / 9;
+    const corners = [[-w, -h, d], [w, -h, d], [w, h, d], [-w, h, d]];
+    const pts = [];
+    for (const p of corners) pts.push(0, 0, 0, ...p);
+    for (let k = 0; k < 4; k++) pts.push(...corners[k], ...corners[(k + 1) % 4]);
+    const lg = new THREE2.BufferGeometry();
+    lg.setAttribute("position", new THREE2.Float32BufferAttribute(pts, 3));
+    g.add(new THREE2.LineSegments(lg, this.mats.camLine));
+    g.add(new THREE2.Mesh(new THREE2.BoxGeometry(0.3, 0.25, 0.4), this.mats.camBody));
+    g.name = c.name;
+    g.userData = { kind: "cameras", index: i };
+    return markHelper(g);
+  }
+  // يرجع { kind, index } لأقرب عنصر يصيبه الشعاع
+  pick(raycaster) {
+    raycaster.params.Line.threshold = 0.25;
+    const hits = raycaster.intersectObjects(
+      [this.walls, this.roads, this.floors, this.models, this.cameras, this.propsInst],
+      true
+    );
+    for (const h of hits) {
+      const o = h.object;
+      if (o.isInstancedMesh) {
+        const idx = this.instances[o.userData.instType].map[h.instanceId];
+        if (idx !== void 0) return { kind: "props", index: idx };
+        continue;
+      }
+      let n = o;
+      while (n && !n.userData.kind) n = n.parent;
+      if (n) return { kind: n.userData.kind, index: n.userData.index };
+    }
+    return null;
+  }
+  showSelection(x, z, r) {
+    if (x == null) {
+      this.ring.visible = false;
+      this.request();
+      return;
+    }
+    this.ring.position.set(x, 0.12, z);
+    this.ring.scale.setScalar(r);
+    this.ring.visible = true;
+    this.request();
+  }
+  // مجموعة للتصدير إلى GLB: الجدران والطرق والأرضيات فقط (الأشجار والكاميرات تذهب في JSON)
+  buildExportGroup() {
+    const g = new THREE2.Group();
+    g.name = "level";
+    for (const grp of [this.walls, this.roads, this.floors]) {
+      for (const c of grp.children) g.add(c.clone());
+    }
+    return g;
+  }
+};
+
+// src/models.js
+import * as THREE3 from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
+var DB_NAME = "walow-maker";
+var STORE = "models";
+function openDB() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "name" });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbPut(rec) {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(rec);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+async function dbAll() {
+  const db = await openDB();
+  return new Promise((res, rej) => {
+    const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+}
+var hasDB = () => typeof indexedDB !== "undefined";
+var ModelLibrary = class {
+  constructor() {
+    this.models = /* @__PURE__ */ new Map();
+    this.gltf = new GLTFLoader();
+    this.fbx = new FBXLoader();
+  }
+  names() {
+    return [...this.models.keys()];
+  }
+  get(name) {
+    return this.models.get(name);
+  }
+  async parse(buf, ext) {
+    if (ext === "glb") {
+      return new Promise((res, rej) => this.gltf.parse(buf, "", (g) => res(g.scene), rej));
+    }
+    if (ext === "fbx") return this.fbx.parse(buf, "");
+    throw new Error("نوع غير مدعوم: ." + ext + " (المدعوم: GLB و FBX)");
+  }
+  async importFile(file) {
+    const buf = await file.arrayBuffer();
+    const ext = file.name.split(".").pop().toLowerCase();
+    const obj = await this.parse(buf, ext);
+    const base = file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{N}_-]+/gu, "_") || "model";
+    const name = this.register(base, obj);
+    if (hasDB()) {
+      try {
+        await dbPut({ name, ext, buf });
+      } catch (e) {
+      }
+    }
+    return name;
+  }
+  // يعيد المجسمات المحفوظة سابقاً؛ يرجع عددها
+  async restoreAll() {
+    if (!hasDB()) return 0;
+    let n = 0;
+    try {
+      for (const rec of await dbAll()) {
+        try {
+          this.register(rec.name, await this.parse(rec.buf, rec.ext));
+          n++;
+        } catch (e) {
+        }
+      }
+    } catch (e) {
+    }
+    return n;
+  }
+  register(base, obj) {
+    let name = base, n = 2;
+    while (this.models.has(name)) name = `${base}_${n++}`;
+    const root = new THREE3.Group();
+    root.add(obj);
+    const size = new THREE3.Box3().setFromObject(root).getSize(new THREE3.Vector3());
+    if (Math.max(size.x, size.y, size.z) > 30) obj.scale.setScalar(0.01);
+    root.updateMatrixWorld(true);
+    const box = new THREE3.Box3().setFromObject(root);
+    obj.position.y -= box.min.y;
+    this.models.set(name, root);
+    return name;
+  }
+};
+
+// src/tools.js
+import * as THREE4 from "three";
+var TAP_MAX_MOVE = 10;
+var TAP_MAX_TIME = 500;
+var PathPreview = class {
+  constructor(scene2) {
+    this.scene = scene2;
+    this.line = new THREE4.Line(new THREE4.BufferGeometry(), new THREE4.LineBasicMaterial({ color: 16436245 }));
+    this.line.frustumCulled = false;
+    this.marker = new THREE4.Mesh(
+      new THREE4.CylinderGeometry(0.15, 0.15, 0.1, 16),
+      new THREE4.MeshBasicMaterial({ color: 16436245 })
+    );
+    markHelper(this.line);
+    markHelper(this.marker);
+    this.hide();
+    scene2.add(this.line, this.marker);
+  }
+  show(points, marker = points[0]) {
+    const v = points.map((p) => new THREE4.Vector3(p[0], 0.08, p[1]));
+    this.line.geometry.dispose();
+    this.line.geometry = new THREE4.BufferGeometry().setFromPoints(v);
+    this.line.visible = v.length >= 2;
+    if (marker) {
+      this.marker.position.set(marker[0], 0.08, marker[1]);
+      this.marker.visible = true;
+    } else this.marker.visible = false;
+  }
+  hide() {
+    this.line.visible = this.marker.visible = false;
+  }
+  dispose() {
+    this.scene.remove(this.line, this.marker);
+    this.line.geometry.dispose();
+    this.line.material.dispose();
+    this.marker.geometry.dispose();
+    this.marker.material.dispose();
+  }
+};
+var same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
+var BaseTool = class {
+  constructor(ctx2) {
+    this.ctx = ctx2;
+    this.canvas = ctx2.canvas;
+    this.ground = new THREE4.Plane(new THREE4.Vector3(0, 1, 0), 0);
+    this.raycaster = new THREE4.Raycaster();
+    this.down = null;
+    this._down = (e) => this.onDown(e);
+    this._up = (e) => this.onUp(e);
+    this._move = (e) => {
+      if (e.pointerType === "mouse") this.hover(e);
+    };
+  }
+  activate() {
+    this.canvas.addEventListener("pointerdown", this._down);
+    this.canvas.addEventListener("pointerup", this._up);
+    this.canvas.addEventListener("pointermove", this._move);
+    this.enter();
+  }
+  deactivate() {
+    this.leave();
+    this.canvas.removeEventListener("pointerdown", this._down);
+    this.canvas.removeEventListener("pointerup", this._up);
+    this.canvas.removeEventListener("pointermove", this._move);
+    this.down = null;
+  }
+  // يُعاد تعريفها في الأدوات
+  enter() {
+  }
+  leave() {
+  }
+  tap(e) {
+  }
+  hover(e) {
+  }
+  finish() {
+  }
+  setRay(e) {
+    const r = this.canvas.getBoundingClientRect();
+    const ndc = new THREE4.Vector2(
+      (e.clientX - r.left) / r.width * 2 - 1,
+      -((e.clientY - r.top) / r.height) * 2 + 1
+    );
+    this.raycaster.setFromCamera(ndc, this.ctx.camera);
+  }
+  // نقطة على الأرض [x, z]، مع الالتصاق بالشبكة (snap=0 يلغيه)
+  toGround(e, snap = this.ctx.snap) {
+    this.setRay(e);
+    const p = new THREE4.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.ground, p)) return null;
+    if (!snap) return [Math.round(p.x * 100) / 100, Math.round(p.z * 100) / 100];
+    return [Math.round(p.x / snap) * snap, Math.round(p.z / snap) * snap];
+  }
+  onDown(e) {
+    if (!e.isPrimary) {
+      this.down = null;
+      return;
+    }
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }
+  onUp(e) {
+    if (!e.isPrimary || !this.down) return;
+    const d = this.down;
+    this.down = null;
+    const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+    if (moved > TAP_MAX_MOVE || performance.now() - d.t > TAP_MAX_TIME) return;
+    this.tap(e);
+  }
+};
+var SelectTool = class extends BaseTool {
+  enter() {
+    this.ctx.onHint("اضغط على عنصر لتحديده. اسحب لتدوير الكاميرا.");
+  }
+  tap(e) {
+    if (this.ctx.isMoveMode()) {
+      const pt = this.toGround(e);
+      if (pt) this.ctx.moveSelectionTo(pt);
+      return;
+    }
+    this.setRay(e);
+    this.raycaster.layers.enable(HELPER_LAYER);
+    this.ctx.setSelection(this.ctx.view.pick(this.raycaster));
+  }
+};
+var WallTool = class extends BaseTool {
+  enter() {
+    this.start = null;
+    this.pv = new PathPreview(this.ctx.scene);
+    this.ctx.onHint("اضغط لبداية الجدار ثم لنهايته. Done لإنهاء السلسلة.");
+  }
+  leave() {
+    this.pv.dispose();
+    this.start = null;
+    this.ctx.request();
+  }
+  finish() {
+    this.start = null;
+    this.pv.hide();
+    this.ctx.request();
+  }
+  tap(e) {
+    const pt = this.toGround(e);
+    if (!pt) return;
+    if (!this.start) {
+      this.start = pt;
+      this.pv.show([pt]);
+      this.ctx.onHint("اضغط لتحديد نهاية الجدار.");
+    } else if (!same(pt, this.start)) {
+      this.ctx.state.add("walls", { a: this.start, b: pt, h: 3 });
+      this.start = pt;
+      this.pv.show([pt]);
+    }
+    this.ctx.request();
+  }
+  hover(e) {
+    if (!this.start) return;
+    const pt = this.toGround(e);
+    if (pt) {
+      this.pv.show([this.start, pt], this.start);
+      this.ctx.request();
+    }
+  }
+};
+var RoadTool = class extends BaseTool {
+  constructor(ctx2, type) {
+    super(ctx2);
+    this.type = type;
+    this.width = type === "road" ? 4 : 1.5;
+  }
+  enter() {
+    this.pts = [];
+    this.pv = new PathPreview(this.ctx.scene);
+    this.ctx.onHint("اضغط لإضافة نقاط المسار. اضغط آخر نقطة مرة ثانية (أو Done) للإنهاء.");
+  }
+  leave() {
+    this.finish();
+    this.pv.dispose();
+  }
+  finish() {
+    if (this.pts.length >= 2) {
+      this.ctx.state.add("roads", { pts: [...this.pts], w: this.width, type: this.type });
+    }
+    this.pts = [];
+    this.pv.hide();
+    this.ctx.request();
+  }
+  tap(e) {
+    const pt = this.toGround(e);
+    if (!pt) return;
+    if (same(pt, this.pts[this.pts.length - 1])) {
+      this.finish();
+      return;
+    }
+    this.pts.push(pt);
+    this.pv.show(this.pts, pt);
+    this.ctx.request();
+  }
+  hover(e) {
+    if (!this.pts.length) return;
+    const pt = this.toGround(e);
+    if (pt) {
+      this.pv.show([...this.pts, pt], this.pts[this.pts.length - 1]);
+      this.ctx.request();
+    }
+  }
+};
+var rect = (a, b) => [a, [b[0], a[1]], b, [a[0], b[1]], a];
+var FloorTool = class extends BaseTool {
+  enter() {
+    this.a = null;
+    this.pv = new PathPreview(this.ctx.scene);
+    this.ctx.onHint("اضغط الزاوية الأولى ثم الزاوية المقابلة.");
+  }
+  leave() {
+    this.pv.dispose();
+    this.a = null;
+    this.ctx.request();
+  }
+  finish() {
+    this.a = null;
+    this.pv.hide();
+    this.ctx.request();
+  }
+  tap(e) {
+    const pt = this.toGround(e);
+    if (!pt) return;
+    if (!this.a) {
+      this.a = pt;
+      this.pv.show([pt]);
+    } else if (pt[0] !== this.a[0] && pt[1] !== this.a[1]) {
+      this.ctx.state.add("floors", { a: this.a, b: pt });
+      this.finish();
+      return;
+    }
+    this.ctx.request();
+  }
+  hover(e) {
+    if (!this.a) return;
+    const pt = this.toGround(e);
+    if (pt) {
+      this.pv.show(rect(this.a, pt), this.a);
+      this.ctx.request();
+    }
+  }
+};
+var PropTool = class extends BaseTool {
+  enter() {
+    this.ctx.onHint("اختر النوع من الصف الثاني ثم اضغط على الأرض لوضعه.");
+  }
+  tap(e) {
+    const pt = this.toGround(e, 0);
+    if (!pt) return;
+    const type = this.ctx.getPropType();
+    const isModel = type.startsWith("model:");
+    this.ctx.state.add("props", {
+      type,
+      pos: [pt[0], 0, pt[1]],
+      rot: isModel ? 0 : +(Math.random() * Math.PI * 2).toFixed(2),
+      scale: isModel ? 1 : +(0.8 + Math.random() * 0.5).toFixed(2)
+    });
+  }
+};
+var fmtDist = (d) => `${d.toFixed(2)} m  (${(d * 3.28084).toFixed(1)} ft)`;
+function makeLabel(text) {
+  const cv = document.createElement("canvas");
+  cv.width = 512;
+  cv.height = 96;
+  const g = cv.getContext("2d");
+  g.fillStyle = "rgba(15,17,22,.85)";
+  g.beginPath();
+  g.roundRect(4, 4, 504, 88, 18);
+  g.fill();
+  g.fillStyle = "#fde68a";
+  g.font = "bold 44px sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(text, 256, 50);
+  const tex = new THREE4.CanvasTexture(cv);
+  tex.colorSpace = THREE4.SRGBColorSpace;
+  const sp = new THREE4.Sprite(new THREE4.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(4, 0.75, 1);
+  sp.renderOrder = 1e3;
+  return markHelper(sp);
+}
+var MeasureTool = class extends BaseTool {
+  enter() {
+    this.start = null;
+    this.items = new THREE4.Group();
+    markHelper(this.items);
+    this.ctx.scene.add(this.items);
+    this.pv = new PathPreview(this.ctx.scene);
+    this.ctx.onHint("اضغط نقطة البداية ثم النهاية لقياس المسافة. Done يمسح القياسات.");
+  }
+  leave() {
+    this.clearItems();
+    this.ctx.scene.remove(this.items);
+    this.pv.dispose();
+    this.start = null;
+    this.ctx.request();
+  }
+  clearItems() {
+    for (const c of [...this.items.children]) {
+      c.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        if (o.material) {
+          if (o.material.map) o.material.map.dispose();
+          o.material.dispose();
+        }
+      });
+      this.items.remove(c);
+    }
+  }
+  finish() {
+    this.clearItems();
+    this.start = null;
+    this.pv.hide();
+    this.ctx.request();
+  }
+  tap(e) {
+    const pt = this.toGround(e, 0.1);
+    if (!pt) return;
+    if (!this.start) {
+      this.start = pt;
+      this.pv.show([pt]);
+      this.ctx.onHint("اضغط نقطة النهاية.");
+    } else if (!same(pt, this.start)) {
+      const a = this.start, b = pt;
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const g = new THREE4.Group();
+      const line = new THREE4.Line(
+        new THREE4.BufferGeometry().setFromPoints([new THREE4.Vector3(a[0], 0.1, a[1]), new THREE4.Vector3(b[0], 0.1, b[1])]),
+        new THREE4.LineBasicMaterial({ color: 16639626, depthTest: false })
+      );
+      line.renderOrder = 999;
+      const label = makeLabel(fmtDist(d));
+      label.position.set((a[0] + b[0]) / 2, 1.2, (a[1] + b[1]) / 2);
+      g.add(line, label);
+      g.userData.distance = d;
+      this.items.add(markHelper(g));
+      this.start = null;
+      this.pv.hide();
+      this.ctx.onHint(`المسافة: ⁦${fmtDist(d)}⁩ — اضغط لقياس جديد`);
+    }
+    this.ctx.request();
+  }
+  hover(e) {
+    if (!this.start) return;
+    const pt = this.toGround(e, 0.1);
+    if (!pt) return;
+    this.pv.show([this.start, pt], this.start);
+    this.ctx.onHint(fmtDist(Math.hypot(pt[0] - this.start[0], pt[1] - this.start[1])));
+    this.ctx.request();
+  }
+};
+var CameraTool = class extends BaseTool {
+  enter() {
+    this.first = null;
+    this.pv = new PathPreview(this.ctx.scene);
+    this.ctx.onHint("اضغط موضع الكاميرا، ثم اضغط النقطة التي تنظر إليها.");
+  }
+  leave() {
+    this.pv.dispose();
+    this.first = null;
+    this.ctx.request();
+  }
+  finish() {
+    this.first = null;
+    this.pv.hide();
+    this.ctx.request();
+  }
+  tap(e) {
+    const pt = this.toGround(e);
+    if (!pt) return;
+    if (!this.first) {
+      this.first = pt;
+      this.pv.show([pt]);
+      this.ctx.onHint("الآن اضغط نقطة الهدف (اتجاه النظر).");
+    } else if (!same(pt, this.first)) {
+      const n = this.ctx.state.data.cameras.length;
+      const index = this.ctx.state.add("cameras", {
+        name: `Shot ${n + 1}`,
+        pos: [this.first[0], 1.7, this.first[1]],
+        target: [pt[0], 1.5, pt[1]],
+        lens: 35,
+        fov: lensToFov(35)
+      });
+      this.finish();
+      this.ctx.setSelection({ kind: "cameras", index });
+      return;
+    }
+    this.ctx.request();
+  }
+  hover(e) {
+    if (!this.first) return;
+    const pt = this.toGround(e);
+    if (pt) {
+      this.pv.show([this.first, pt]);
+      this.ctx.request();
+    }
+  }
+};
+
+// src/animatic.js
+import * as THREE5 from "three";
+
+// src/export.js
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+function download(data, name, mime) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1e3);
+}
+function exportScene(data) {
+  download(JSON.stringify({ format: "walow-scene", version: 1, ...data }), "walow-scene.json", "application/json");
+}
+function exportJSON(data) {
+  const out = {
+    format: "walow-level",
+    version: 1,
+    units: "meters",
+    up_axis: "Y",
+    // نفس Godot: Y للأعلى، والكاميرا تنظر نحو -Z
+    walls: data.walls.map((w) => ({ a: w.a, b: w.b, height: w.h })),
+    roads: data.roads.map((r) => ({ type: r.type, width: r.w, points: r.pts })),
+    floors: data.floors.map((f) => ({
+      min: [Math.min(f.a[0], f.b[0]), Math.min(f.a[1], f.b[1])],
+      max: [Math.max(f.a[0], f.b[0]), Math.max(f.a[1], f.b[1])]
+    })),
+    props: data.props.map((p) => ({ type: p.type, position: p.pos, rotation_y: p.rot, scale: p.scale })),
+    cameras: data.cameras.map((c, i) => ({
+      shot: i + 1,
+      name: c.name,
+      position: c.pos,
+      target: c.target,
+      fov: c.fov,
+      lens_mm: c.lens,
+      notes: c.notes || "",
+      hold_sec: typeof c.hold === "number" ? c.hold : 3,
+      move_sec: typeof c.move === "number" ? c.move : 1.5
+    }))
+  };
+  download(JSON.stringify(out, null, 2), "level.json", "application/json");
+}
+function exportGLB(view2) {
+  const group = view2.buildExportGroup();
+  if (!group.children.length) {
+    alert("لا توجد جدران أو طرق أو أرضيات للتصدير.");
+    return;
+  }
+  new GLTFExporter().parse(
+    group,
+    (result) => download(new Blob([result], { type: "model/gltf-binary" }), "level.glb"),
+    (err) => alert("فشل التصدير: " + (err && err.message ? err.message : err)),
+    { binary: true }
+  );
+}
+
+// src/animatic.js
+var HOLD_DEFAULT = 3;
+var MOVE_DEFAULT = 1.5;
+var isNum = (v) => typeof v === "number" && Number.isFinite(v);
+var clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+var lerp = (a, b, u) => a + (b - a) * u;
+var ease = (u) => u * u * (3 - 2 * u);
+var holdOf = (c) => clamp(isNum(c.hold) ? c.hold : HOLD_DEFAULT, 0.5, 60);
+var moveOf = (c) => clamp(isNum(c.move) ? c.move : MOVE_DEFAULT, 0, 30);
+function buildTimeline(cams) {
+  const segs = [];
+  let t = 0;
+  cams.forEach((c, i) => {
+    const hold = holdOf(c);
+    const move = i < cams.length - 1 ? moveOf(c) : 0;
+    segs.push({ i, t0: t, hold, move });
+    t += hold + move;
+  });
+  return { segs, total: t };
+}
+function sampleAt(cams, tl, t) {
+  if (!cams.length) return null;
+  t = clamp(t, 0, tl.total);
+  let seg = tl.segs[tl.segs.length - 1];
+  for (const s of tl.segs) {
+    if (t < s.t0 + s.hold + s.move) {
+      seg = s;
+      break;
+    }
+  }
+  const a = cams[seg.i];
+  const local = t - seg.t0;
+  if (local < seg.hold || seg.move === 0 || !cams[seg.i + 1]) {
+    return { pos: a.pos, target: a.target, fov: a.fov, from: seg.i, to: seg.i, u: 0 };
+  }
+  const b = cams[seg.i + 1];
+  const u = ease(clamp((local - seg.hold) / seg.move, 0, 1));
+  return {
+    pos: a.pos.map((v, k) => lerp(v, b.pos[k], u)),
+    target: a.target.map((v, k) => lerp(v, b.target[k], u)),
+    fov: lerp(a.fov, b.fov, u),
+    from: seg.i,
+    to: seg.i + 1,
+    u
+  };
+}
+var RW = 960;
+var RH = 540;
+var AnimaticPanel = class {
+  constructor({ state: state2, scene: scene2 }) {
+    this.state = state2;
+    this.scene = scene2;
+    const $2 = (id) => document.getElementById(id);
+    this.root = $2("anim");
+    this.stage = $2("anim-stage");
+    this.playBtn = $2("anim-play");
+    this.seek = $2("anim-seek");
+    this.timeEl = $2("anim-time");
+    this.recBtn = $2("anim-rec");
+    this.msg = $2("anim-msg");
+    this.shotEl = $2("anim-shot");
+    this.cam = new THREE5.PerspectiveCamera(40, RW / RH, 0.1, 500);
+    this.renderer = null;
+    this.playing = false;
+    this.recording = false;
+    this.t = 0;
+    this.tick = (now) => this.onFrame(now);
+    this.playBtn.onclick = () => this.playing ? this.pause() : this.play();
+    this.seek.oninput = () => {
+      if (this.recording) return;
+      this.pause();
+      this.t = this.seek.value / 1e3 * this.tl.total;
+      this.draw();
+    };
+    this.recBtn.onclick = () => this.recording ? this.finish() : this.record();
+    $2("anim-close").onclick = () => this.close();
+  }
+  isOpen() {
+    return !this.root.hidden;
+  }
+  open() {
+    this.cams = this.state.data.cameras;
+    this.root.hidden = false;
+    this.msg.textContent = "";
+    this.t = 0;
+    this.playing = this.recording = false;
+    if (!this.cams.length) {
+      this.stage.innerHTML = "";
+      this.stage.textContent = "Add cameras with the Camera tool to build an animatic.";
+      this.timeEl.textContent = "";
+      this.shotEl.textContent = "";
+      this.playBtn.disabled = this.recBtn.disabled = this.seek.disabled = true;
+      return;
+    }
+    this.playBtn.disabled = this.recBtn.disabled = this.seek.disabled = false;
+    this.tl = buildTimeline(this.cams);
+    this.stage.innerHTML = "";
+    this.canvas = document.createElement("canvas");
+    this.stage.appendChild(this.canvas);
+    this.renderer = new THREE5.WebGLRenderer({ canvas: this.canvas, antialias: true });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(RW, RH, false);
+    this.draw();
+    this.updateButtons();
+  }
+  close() {
+    this.stopRecorder(false);
+    this.pause();
+    if (this.renderer) {
+      this.renderer.dispose();
+      this.renderer.forceContextLoss();
+      this.renderer = null;
+    }
+    this.stage.innerHTML = "";
+    this.root.hidden = true;
+  }
+  draw() {
+    if (!this.renderer) return;
+    const s = sampleAt(this.cams, this.tl, this.t);
+    this.cam.fov = s.fov;
+    this.cam.updateProjectionMatrix();
+    this.cam.position.fromArray(s.pos);
+    this.cam.lookAt(s.target[0], s.target[1], s.target[2]);
+    this.renderer.render(this.scene, this.cam);
+    this.timeEl.textContent = `${this.t.toFixed(1)} / ${this.tl.total.toFixed(1)} s`;
+    if (!this.seeking) this.seek.value = String(Math.round(this.t / this.tl.total * 1e3));
+    const nameOf = (i) => `${i + 1} · ${this.cams[i].name}`;
+    this.shotEl.textContent = s.from === s.to ? nameOf(s.from) : `${nameOf(s.from)}  →  ${nameOf(s.to)}`;
+  }
+  play() {
+    if (!this.renderer) return;
+    if (this.t >= this.tl.total) this.t = 0;
+    this.playing = true;
+    this.last = performance.now();
+    this.updateButtons();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  pause() {
+    this.playing = false;
+    cancelAnimationFrame(this.raf);
+    this.updateButtons();
+  }
+  onFrame(now) {
+    if (!this.playing) return;
+    this.t += (now - this.last) / 1e3;
+    this.last = now;
+    if (this.t >= this.tl.total) {
+      this.t = this.tl.total;
+      this.draw();
+      this.playing = false;
+      this.finish();
+      return;
+    }
+    this.draw();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  updateButtons() {
+    this.playBtn.textContent = this.playing ? "Pause" : "Play";
+    this.recBtn.textContent = this.recording ? "Stop" : "Record WebM";
+    this.playBtn.disabled = this.recording || !this.cams.length;
+    this.seek.disabled = this.recording || !this.cams.length;
+  }
+  /* ---------------- التسجيل ---------------- */
+  record() {
+    const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+    if (!mime || !this.canvas.captureStream) {
+      this.msg.textContent = "التسجيل غير مدعوم في هذا المتصفح.";
+      return;
+    }
+    this.pause();
+    this.chunks = [];
+    this.recorder = new MediaRecorder(this.canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 4e6 });
+    this.recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size) this.chunks.push(e.data);
+    };
+    this.recorder.onerror = () => {
+      this.msg.textContent = "فشل التسجيل.";
+      this.stopRecorder(false);
+    };
+    this.recorder.start(250);
+    this.recording = true;
+    this.msg.textContent = "جارٍ التسجيل… لا تغلق هذه النافذة.";
+    this.t = 0;
+    this.draw();
+    this.play();
+  }
+  // ينهي التسجيل (ويحفظ الملف إن كان save=true)
+  finish() {
+    if (!this.recording) {
+      this.updateButtons();
+      return;
+    }
+    this.playing = false;
+    cancelAnimationFrame(this.raf);
+    setTimeout(() => this.stopRecorder(true), 300);
+  }
+  stopRecorder(save) {
+    const rec = this.recorder;
+    this.recorder = null;
+    this.recording = false;
+    if (rec && rec.state !== "inactive") {
+      const chunks = this.chunks;
+      rec.onstop = () => {
+        if (save && chunks.length) {
+          download(new Blob(chunks, { type: "video/webm" }), "animatic.webm");
+          this.msg.textContent = "تم حفظ animatic.webm";
+        }
+      };
+      try {
+        rec.stop();
+      } catch (e) {
+      }
+    }
+    this.updateButtons();
+  }
+};
+
+// src/storyboard.js
+import * as THREE6 from "three";
+var LENSES = [14, 18, 24, 28, 35, 50, 85, 135];
+var TW = 640;
+var TH = 360;
+var el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+var ShotPanel = class {
+  constructor({ renderer: renderer2, scene: scene2, state: state2, onJump, beforeMove }) {
+    this.renderer = renderer2;
+    this.scene = scene2;
+    this.state = state2;
+    this.onJump = onJump;
+    this.beforeMove = beforeMove || (() => {
+    });
+    this.root = document.getElementById("shots");
+    this.body = document.getElementById("shots-body");
+    this.tabList = document.getElementById("tab-list");
+    this.tabBoard = document.getElementById("tab-board");
+    this.exportBtn = document.getElementById("board-export");
+    this.tab = "list";
+    this.quiet = false;
+    this.cam = new THREE6.PerspectiveCamera(40, TW / TH, 0.1, 500);
+    this.rt = null;
+    this.tabList.onclick = () => this.show("list");
+    this.tabBoard.onclick = () => this.show("board");
+    document.getElementById("shots-close").onclick = () => this.close();
+    this.exportBtn.onclick = () => this.exportPNG();
+    state2.onChange(() => {
+      if (this.isOpen() && !this.quiet) this.render();
+    });
+  }
+  isOpen() {
+    return !this.root.hidden;
+  }
+  open(tab = "list") {
+    this.root.hidden = false;
+    this.show(tab);
+  }
+  close() {
+    this.root.hidden = true;
+  }
+  show(tab) {
+    this.tab = tab;
+    this.tabList.classList.toggle("active", tab === "list");
+    this.tabBoard.classList.toggle("active", tab === "board");
+    this.exportBtn.hidden = tab !== "board";
+    this.render();
+  }
+  render() {
+    this.body.innerHTML = "";
+    const cams = this.state.data.cameras;
+    if (!cams.length) {
+      this.body.appendChild(el("p", "shots-empty", "Add a camera with the Camera tool to start the shot list."));
+      return;
+    }
+    if (this.tab === "list") this.renderList(cams);
+    else this.renderBoard(cams);
+  }
+  // تعديل بيانات دون إعادة رسم اللوحة
+  edit(fn) {
+    this.quiet = true;
+    try {
+      fn();
+    } finally {
+      this.quiet = false;
+    }
+  }
+  /* ---------------- Shot List ---------------- */
+  renderList(cams) {
+    cams.forEach((c, i) => {
+      const card = el("div", "shot-card");
+      const head = el("div", "shot-head");
+      head.appendChild(el("span", "shot-num", String(i + 1)));
+      const name = el("input");
+      name.type = "text";
+      name.value = c.name;
+      name.maxLength = 60;
+      name.dir = "auto";
+      name.onchange = () => {
+        const v = name.value.trim();
+        if (!v) {
+          name.value = c.name;
+          return;
+        }
+        this.edit(() => this.state.update("cameras", i, { name: v }));
+      };
+      head.appendChild(name);
+      const mk = (label, fn, disabled) => {
+        const b = el("button", null, label);
+        b.disabled = !!disabled;
+        b.onclick = fn;
+        return b;
+      };
+      const move = (dir) => () => {
+        this.beforeMove(i, i + dir);
+        this.state.moveCamera(i, dir);
+      };
+      head.appendChild(mk("▲", move(-1), i === 0));
+      head.appendChild(mk("▼", move(1), i === cams.length - 1));
+      head.appendChild(mk("✕", () => {
+        if (confirm(`حذف اللقطة «${c.name}»؟`)) this.state.remove("cameras", i);
+      }));
+      card.appendChild(head);
+      const meta = el("div", "shot-meta");
+      const lens = el("select");
+      for (const l of LENSES) {
+        const o = el("option", null, l + "mm");
+        o.value = String(l);
+        lens.appendChild(o);
+      }
+      lens.value = String(c.lens || 35);
+      lens.onchange = () => {
+        const l = +lens.value;
+        this.edit(() => this.state.update("cameras", i, { lens: l, fov: lensToFov(l) }));
+      };
+      meta.appendChild(lens);
+      const notes = el("input");
+      notes.type = "text";
+      notes.placeholder = "Notes (action, movement…)";
+      notes.value = c.notes || "";
+      notes.maxLength = 400;
+      notes.dir = "auto";
+      notes.onchange = () => this.edit(() => this.state.update("cameras", i, { notes: notes.value.trim() }));
+      meta.appendChild(notes);
+      card.appendChild(meta);
+      const timing = el("div", "shot-meta");
+      const field = (label, key, value, min, max, disabled) => {
+        const wrap = el("label", null, label);
+        const inp = el("input");
+        inp.type = "number";
+        inp.inputMode = "decimal";
+        inp.step = "0.5";
+        inp.min = String(min);
+        inp.max = String(max);
+        inp.value = String(value);
+        inp.disabled = !!disabled;
+        inp.onchange = () => {
+          const v = Math.min(max, Math.max(min, +inp.value));
+          inp.value = String(Number.isFinite(v) ? v : value);
+          this.edit(() => this.state.update("cameras", i, { [key]: +inp.value }));
+        };
+        wrap.appendChild(inp);
+        wrap.appendChild(document.createTextNode("s"));
+        return wrap;
+      };
+      timing.appendChild(field("Hold", "hold", typeof c.hold === "number" ? c.hold : 3, 0.5, 60));
+      timing.appendChild(field("Move", "move", typeof c.move === "number" ? c.move : 1.5, 0, 30, i === cams.length - 1));
+      card.appendChild(timing);
+      this.body.appendChild(card);
+    });
+  }
+  /* ---------------- Storyboard ---------------- */
+  renderBoard(cams) {
+    const grid = el("div", "board-grid");
+    cams.forEach((c, i) => {
+      const card = el("div", "board-card");
+      const cv = this.thumb(c);
+      cv.onclick = () => {
+        this.close();
+        this.onJump(i);
+      };
+      card.appendChild(cv);
+      card.appendChild(el("div", "board-cap", `${i + 1} · ${c.name} · ${c.lens || 35}mm`));
+      if (c.notes) {
+        const n = el("div", "board-notes", c.notes);
+        n.dir = "auto";
+        card.appendChild(n);
+      }
+      grid.appendChild(card);
+    });
+    this.body.appendChild(grid);
+  }
+  // يرسم المشهد من عدسة الكاميرا إلى canvas عادي (2D)
+  thumb(c) {
+    const r = this.renderer;
+    if (!this.rt) {
+      this.rt = new THREE6.WebGLRenderTarget(TW, TH, { samples: 4 });
+      this.rt.texture.colorSpace = THREE6.SRGBColorSpace;
+      this.buf = new Uint8Array(TW * TH * 4);
+    }
+    this.cam.fov = c.fov;
+    this.cam.updateProjectionMatrix();
+    this.cam.position.fromArray(c.pos);
+    this.cam.lookAt(c.target[0], c.target[1], c.target[2]);
+    const prev = r.getRenderTarget();
+    r.setRenderTarget(this.rt);
+    r.render(this.scene, this.cam);
+    r.readRenderTargetPixels(this.rt, 0, 0, TW, TH, this.buf);
+    r.setRenderTarget(prev);
+    const cv = document.createElement("canvas");
+    cv.width = TW;
+    cv.height = TH;
+    const ctx2 = cv.getContext("2d");
+    const img = ctx2.createImageData(TW, TH);
+    const row = TW * 4;
+    for (let y = 0; y < TH; y++) {
+      img.data.set(this.buf.subarray((TH - 1 - y) * row, (TH - y) * row), y * row);
+    }
+    ctx2.putImageData(img, 0, 0);
+    return cv;
+  }
+  /* ---------------- تصدير PNG ---------------- */
+  exportPNG() {
+    const cams = this.state.data.cameras;
+    if (!cams.length) return;
+    const COLS = 2, M = 40, CW = 720, CH = Math.round(CW * 9 / 16), GAP = 30;
+    const W = M * 2 + CW * COLS + GAP * (COLS - 1);
+    const meas = document.createElement("canvas").getContext("2d");
+    meas.font = "24px sans-serif";
+    const wrap = (text, maxW) => {
+      const lines = [];
+      let line = "";
+      for (const w of String(text).split(/\s+/)) {
+        const t = line ? line + " " + w : w;
+        if (meas.measureText(t).width > maxW && line) {
+          lines.push(line);
+          line = w;
+        } else line = t;
+      }
+      if (line) lines.push(line);
+      return lines.slice(0, 4);
+    };
+    const items = cams.map((c, i) => ({ c, i, lines: c.notes ? wrap(c.notes, CW) : [] }));
+    const rows = [];
+    for (let k = 0; k < items.length; k += COLS) rows.push(items.slice(k, k + COLS));
+    const rowH = (row) => CH + 54 + Math.max(...row.map((it) => it.lines.length)) * 30 + GAP;
+    const H = 110 + rows.reduce((s, r) => s + rowH(r), 0) + M;
+    const cv = document.createElement("canvas");
+    cv.width = W;
+    cv.height = H;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = "#111";
+    g.font = "bold 44px sans-serif";
+    g.textBaseline = "alphabetic";
+    g.fillText("Storyboard — Walow Maker Game", M, 70);
+    let y = 110;
+    for (const row of rows) {
+      row.forEach((it, k) => {
+        const x = M + k * (CW + GAP);
+        g.drawImage(this.thumb(it.c), x, y, CW, CH);
+        g.strokeStyle = "#111";
+        g.lineWidth = 3;
+        g.strokeRect(x, y, CW, CH);
+        g.fillStyle = "#111";
+        g.font = "bold 28px sans-serif";
+        g.fillText(`${it.i + 1}. ${it.c.name} · ${it.c.lens || 35}mm`, x, y + CH + 38);
+        g.fillStyle = "#444";
+        g.font = "24px sans-serif";
+        it.lines.forEach((ln, n) => g.fillText(ln, x, y + CH + 70 + n * 30));
+      });
+      y += rowH(row);
+    }
+    cv.toBlob((b) => download(b, "storyboard.png"), "image/png");
+  }
+};
+
+// src/main.js
+var $ = (id) => document.getElementById(id);
+var canvas = $("view");
+var hintEl = $("hint");
+var setHint = (t) => {
+  hintEl.textContent = t;
+};
+var renderer = new THREE7.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+var scene = new THREE7.Scene();
+scene.background = new THREE7.Color(1711395);
+var camera = new THREE7.PerspectiveCamera(50, 1, 0.1, 500);
+camera.position.set(12, 14, 16);
+camera.layers.enable(HELPER_LAYER);
+var vfCam = new THREE7.PerspectiveCamera(40, 16 / 9, 0.1, 500);
+var needsRender = true;
+var request = () => {
+  needsRender = true;
+};
+function renderFrame() {
+  const W = innerWidth, H = innerHeight;
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, W, H);
+  renderer.render(scene, camera);
+  const c = vfShown && vfItem();
+  if (!c) return;
+  const r = vfFrame.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return;
+  vfCam.aspect = r.width / r.height;
+  vfCam.fov = c.fov;
+  vfCam.updateProjectionMatrix();
+  vfCam.position.fromArray(c.pos);
+  vfCam.lookAt(c.target[0], c.target[1], c.target[2]);
+  const y = H - r.bottom;
+  renderer.setViewport(r.left, y, r.width, r.height);
+  renderer.setScissor(r.left, y, r.width, r.height);
+  renderer.setScissorTest(true);
+  renderer.render(scene, vfCam);
+  renderer.setScissorTest(false);
+}
+renderer.setAnimationLoop(() => {
+  if (!needsRender) return;
+  needsRender = false;
+  renderFrame();
+});
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  request();
+}
+addEventListener("resize", resize);
+resize();
+var controls = new OrbitControls(camera, canvas);
+controls.maxPolarAngle = Math.PI / 2 - 0.05;
+controls.maxDistance = 150;
+controls.addEventListener("change", request);
+controls.update();
+scene.add(new THREE7.HemisphereLight(16777215, 4478310, 1));
+var sun = new THREE7.DirectionalLight(16777215, 1.2);
+sun.position.set(10, 20, 8);
+scene.add(sun);
+scene.add(markHelper(new THREE7.GridHelper(40, 40, 5991301, 3818066)));
+var state = new State();
+var library = new ModelLibrary();
+var view = new SceneView(scene, library, request);
+var selection = null;
+var moveMode = false;
+var vfIndex = 0;
+var vfShown = true;
+var planMode = false;
+var propType = "tree";
+var KIND_NAMES = { walls: "جدار", roads: "طريق/رصيف", floors: "أرضية", props: "مجسم", cameras: "كاميرا" };
+var RING = { walls: 1.2, roads: 1.5, floors: 1.5, props: 1, cameras: 0.8 };
+var currentItem = () => selection ? state.data[selection.kind][selection.index] : void 0;
+var vfItem = () => state.data.cameras[Math.min(vfIndex, state.data.cameras.length - 1)];
+var vf = $("vf");
+var vfFrame = $("vf-frame");
+var vfEmpty = $("vf-empty");
+var camSel = $("cam-select");
+var camRow = $("camrow");
+var lensSel = $("lens");
+var camH = $("camh");
+var aimH = $("aimh");
+function refreshButtons() {
+  const has = !!currentItem();
+  $("del").disabled = !has;
+  $("move").disabled = !has;
+  $("move").classList.toggle("active", moveMode);
+  $("rot").disabled = !(has && (selection.kind === "props" || selection.kind === "cameras"));
+  $("rename").disabled = !(has && selection.kind === "cameras");
+}
+function refreshCameraUI() {
+  const cams = state.data.cameras;
+  if (vfIndex >= cams.length) vfIndex = Math.max(0, cams.length - 1);
+  camSel.innerHTML = "";
+  cams.forEach((c, i) => {
+    const o = document.createElement("option");
+    o.value = String(i);
+    o.textContent = c.name;
+    camSel.appendChild(o);
+  });
+  camSel.value = String(vfIndex);
+  camSel.disabled = !cams.length;
+  vfEmpty.hidden = cams.length > 0;
+  vfFrame.classList.toggle("empty", !cams.length);
+  vf.hidden = !vfShown;
+  const cam = selection && selection.kind === "cameras" ? currentItem() : null;
+  camRow.hidden = !cam;
+  if (cam) {
+    lensSel.value = String(cam.lens || 35);
+    camH.value = cam.pos[1];
+    aimH.value = cam.target[1];
+  }
+}
+function refreshSelection() {
+  const it = currentItem();
+  if (!it) selection = null;
+  if (selection) {
+    const [x, z] = anchorOf(selection.kind, it);
+    view.showSelection(x, z, RING[selection.kind]);
+  } else view.showSelection(null);
+  refreshButtons();
+  refreshCameraUI();
+  request();
+}
+function setSelection(sel) {
+  selection = sel;
+  moveMode = false;
+  if (sel && sel.kind === "cameras") vfIndex = sel.index;
+  refreshSelection();
+  const it = currentItem();
+  setHint(it ? `محدد: ${KIND_NAMES[selection.kind]}${selection.kind === "cameras" ? " " + it.name : ""}` : "اضغط على عنصر لتحديده.");
+}
+function moveSelectionTo(pt) {
+  const it = currentItem();
+  if (!it) return;
+  const [ax, az] = anchorOf(selection.kind, it);
+  state.move(selection.kind, selection.index, pt[0] - ax, pt[1] - az);
+  moveMode = false;
+  refreshButtons();
+  setHint("تم النقل.");
+}
+state.onChange(() => {
+  view.rebuild(state.data);
+  refreshSelection();
+});
+var ctx = {
+  canvas,
+  camera,
+  scene,
+  state,
+  view,
+  request,
+  snap: 0.5,
+  onHint: setHint,
+  setSelection,
+  isMoveMode: () => moveMode,
+  moveSelectionTo,
+  getPropType: () => propType
+};
+var tools = {
+  select: new SelectTool(ctx),
+  wall: new WallTool(ctx),
+  road: new RoadTool(ctx, "road"),
+  sidewalk: new RoadTool(ctx, "sidewalk"),
+  floor: new FloorTool(ctx),
+  measure: new MeasureTool(ctx),
+  prop: new PropTool(ctx),
+  camera: new CameraTool(ctx)
+};
+var current = null;
+function setTool(name) {
+  if (current) current.deactivate();
+  moveMode = false;
+  current = tools[name];
+  current.activate();
+  document.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === name));
+  $("props").hidden = name !== "prop";
+  refreshButtons();
+}
+document.querySelectorAll("[data-tool]").forEach((b) => b.addEventListener("click", () => setTool(b.dataset.tool)));
+function renderPropPicker() {
+  const box = $("props");
+  box.innerHTML = "";
+  const types = [
+    ...Object.entries(PROP_DEFS).map(([id, d]) => ({ id, label: d.label })),
+    ...library.names().map((n) => ({ id: "model:" + n, label: n }))
+  ];
+  for (const t of types) {
+    const b = document.createElement("button");
+    b.textContent = t.label;
+    b.classList.toggle("active", t.id === propType);
+    b.onclick = () => {
+      propType = t.id;
+      renderPropPicker();
+      if (current !== tools.prop) setTool("prop");
+    };
+    box.appendChild(b);
+  }
+}
+$("done").onclick = () => current.finish();
+$("undo").onclick = () => {
+  selection = null;
+  moveMode = false;
+  state.undo();
+};
+$("redo").onclick = () => {
+  selection = null;
+  moveMode = false;
+  state.redo();
+};
+$("rename").onclick = () => {
+  const c = selCam();
+  if (!c) return;
+  const name = (prompt("اسم الكاميرا:", c.name) || "").trim();
+  if (name) state.update("cameras", selection.index, { name });
+};
+$("file-toggle").onclick = () => {
+  $("filerow").hidden = !$("filerow").hidden;
+  $("file-toggle").classList.toggle("active", !$("filerow").hidden);
+};
+$("save").onclick = () => exportScene(state.data);
+$("open").onclick = () => $("openfile").click();
+$("openfile").onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  try {
+    selection = null;
+    moveMode = false;
+    state.replace(JSON.parse(await f.text()));
+    setHint("تم فتح المشهد: " + f.name);
+  } catch (err) {
+    alert("تعذّر فتح الملف: " + (err && err.message ? err.message : err));
+  }
+};
+$("del").onclick = () => {
+  if (!selection) return;
+  const { kind, index } = selection;
+  selection = null;
+  moveMode = false;
+  state.remove(kind, index);
+};
+$("move").onclick = () => {
+  if (!selection) return;
+  if (current !== tools.select) setTool("select");
+  moveMode = !moveMode;
+  refreshButtons();
+  setHint(moveMode ? "اضغط على الأرض لنقل العنصر المحدد إلى هناك." : "اضغط على عنصر لتحديده.");
+};
+$("rot").onclick = () => {
+  if (selection) state.rotate(selection.kind, selection.index, Math.PI / 4);
+};
+$("clear").onclick = () => {
+  if (confirm("مسح كل المشهد؟")) {
+    selection = null;
+    moveMode = false;
+    state.clear();
+  }
+};
+$("exp-glb").onclick = () => exportGLB(view);
+$("exp-json").onclick = () => exportJSON(state.data);
+$("import").onclick = () => $("file").click();
+$("file").onchange = async (e) => {
+  for (const f of e.target.files) {
+    try {
+      propType = "model:" + await library.importFile(f);
+    } catch (err) {
+      alert("تعذّر استيراد " + f.name + ": " + (err && err.message ? err.message : err));
+    }
+  }
+  e.target.value = "";
+  renderPropPicker();
+  view.rebuild(state.data);
+  setTool("prop");
+};
+$("vf-toggle").onclick = () => {
+  vfShown = !vfShown;
+  $("vf-toggle").classList.toggle("active", vfShown);
+  refreshCameraUI();
+  request();
+};
+$("vf-size").onclick = () => {
+  vf.classList.toggle("big");
+  request();
+};
+new ResizeObserver(request).observe(vfFrame);
+camSel.onchange = () => {
+  vfIndex = +camSel.value;
+  request();
+};
+var selCam = () => selection && selection.kind === "cameras" ? currentItem() : null;
+lensSel.onchange = () => {
+  if (!selCam()) return;
+  const l = +lensSel.value;
+  state.update("cameras", selection.index, { lens: l, fov: lensToFov(l) });
+};
+camH.onchange = () => {
+  const c = selCam();
+  if (!c) return;
+  const h = Math.min(50, Math.max(0.1, +camH.value || 1.7));
+  state.update("cameras", selection.index, { pos: [c.pos[0], h, c.pos[2]] });
+};
+aimH.onchange = () => {
+  const c = selCam();
+  if (!c) return;
+  const h = Math.min(50, Math.max(0, +aimH.value || 0));
+  state.update("cameras", selection.index, { target: [c.target[0], h, c.target[2]] });
+};
+var savedOrbit = null;
+$("plan").onclick = () => {
+  planMode = !planMode;
+  if (planMode) {
+    savedOrbit = { pos: camera.position.clone(), target: controls.target.clone() };
+    const t = controls.target;
+    camera.position.set(t.x, Math.max(25, camera.position.distanceTo(t)), t.z + 1e-3);
+    controls.enableRotate = false;
+    controls.mouseButtons.LEFT = THREE7.MOUSE.PAN;
+    controls.touches.ONE = THREE7.TOUCH.PAN;
+  } else {
+    controls.enableRotate = true;
+    controls.mouseButtons.LEFT = THREE7.MOUSE.ROTATE;
+    controls.touches.ONE = THREE7.TOUCH.ROTATE;
+    if (savedOrbit) {
+      camera.position.copy(savedOrbit.pos);
+      controls.target.copy(savedOrbit.target);
+    }
+  }
+  controls.update();
+  $("plan").classList.toggle("active", planMode);
+  request();
+};
+var shots = new ShotPanel({
+  renderer,
+  scene,
+  state,
+  // قبل تبديل ترتيب كاميرتين: نحدّث الفهارس المرتبطة بهما (التحديد والمعاينة)
+  beforeMove: (from, to) => {
+    const remap = (i) => i === from ? to : i === to ? from : i;
+    if (selection && selection.kind === "cameras") selection.index = remap(selection.index);
+    vfIndex = remap(vfIndex);
+  },
+  // الضغط على إطار: نحدّد الكاميرا ونركّز العرض عليها
+  onJump: (i) => {
+    const c = state.data.cameras[i];
+    if (!c) return;
+    setTool("select");
+    setSelection({ kind: "cameras", index: i });
+    vfShown = true;
+    $("vf-toggle").classList.add("active");
+    controls.target.set(c.pos[0], 0, c.pos[2]);
+    controls.update();
+    refreshCameraUI();
+    request();
+  }
+});
+$("shots-btn").onclick = () => shots.open("list");
+var animatic = new AnimaticPanel({ state, scene });
+$("anim-btn").onclick = () => animatic.open();
+renderPropPicker();
+view.rebuild(state.data);
+refreshSelection();
+setTool("select");
+library.restoreAll().then((n) => {
+  if (!n) return;
+  renderPropPicker();
+  view.rebuild(state.data);
+});
+
+</script>
+</body>
+</html>
